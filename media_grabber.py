@@ -260,12 +260,18 @@ def build_video_format(quality_label: str, include_audio: bool = True) -> str:
     options += [
         "bestvideo*+bestaudio",
         "best[vcodec!=none][acodec!=none]",
-        "best[acodec!=none]",
-        # Último recurso: la publicación no tiene audio -> solo vídeo
-        "bestvideo*",
-        "best",
     ]
     return "/".join(options)
+
+
+def network_resilience_options(platform: str) -> dict:
+    """Tolera servidores de vídeo lentos sin abandonar la descarga prematuramente."""
+    return {
+        "socket_timeout": 60,
+        "retries": 10,
+        "fragment_retries": 10,
+        "extractor_retries": 5,
+    }
 
 
 def video_audio_description(include_audio: bool) -> str:
@@ -598,6 +604,7 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                 'quiet': True,
                 'remote_components': ['ejs:github'],
             }
+            ydl_opts.update(network_resilience_options(platform))
             ydl_opts.update(download_scope_options(target))
             ydl_opts.update(clip_download_options(target, fmt))
 
@@ -1828,4 +1835,5 @@ if __name__ == "__main__":
         root = tk.Tk()
     app = MediaGrabberApp(root)
     root.mainloop()
+
 
