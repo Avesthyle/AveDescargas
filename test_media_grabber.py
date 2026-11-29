@@ -24,6 +24,7 @@ from media_grabber import (
     youtube_profile_has_cookies,
     authenticated_retry_options,
     build_video_format,
+    network_resilience_options,
     video_audio_description,
     youtube_extractor_options,
     heavy_clip_notice,
@@ -68,6 +69,12 @@ class VideoAudioModeTests(unittest.TestCase):
         self.assertIn("[height<=1080]", selected)
         self.assertIn("bestaudio", selected)
 
+    def test_video_with_audio_never_falls_back_to_a_silent_format(self):
+        selected = build_video_format("1080p (Full HD)", include_audio=True)
+        choices = selected.split("/")
+        self.assertTrue(choices)
+        self.assertTrue(all("bestaudio" in choice or "[acodec!=none]" in choice for choice in choices))
+
     def test_video_without_audio_never_requests_an_audio_track(self):
         selected = build_video_format("720p (HD)", include_audio=False)
         self.assertIn("[height<=720]", selected)
@@ -78,6 +85,14 @@ class VideoAudioModeTests(unittest.TestCase):
     def test_log_description_clearly_identifies_both_modes(self):
         self.assertEqual(video_audio_description(True), "Con sonido")
         self.assertEqual(video_audio_description(False), "Sin sonido")
+
+
+class NetworkResilienceTests(unittest.TestCase):
+    def test_slow_video_hosts_receive_a_longer_socket_timeout_and_retries(self):
+        options = network_resilience_options("general")
+        self.assertGreaterEqual(options["socket_timeout"], 45)
+        self.assertGreaterEqual(options["retries"], 3)
+        self.assertGreaterEqual(options["fragment_retries"], 3)
 
     def test_silent_video_uses_youtube_client_that_exposes_video_only_formats(self):
         self.assertEqual(youtube_extractor_options("mp4", False), {})
@@ -1000,4 +1015,5 @@ class PlaylistHandlingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 
