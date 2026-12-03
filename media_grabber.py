@@ -1247,7 +1247,7 @@ class MediaGrabberApp:
         lbl_fmt = tk.Label(format_frame, text="Formato:", font=("Segoe UI", 9, "bold"), fg="#ffffff", bg="#262626")
         lbl_fmt.pack(anchor="w", pady=(0, 4))
 
-        self.fmt_var = tk.StringVar(value="mp4")
+        self.fmt_var = tk.StringVar(value="mp3")
         self.quality_var = tk.StringVar(value="1080p (Full HD)")
         self.video_audio_var = tk.StringVar(value="with_audio")
 

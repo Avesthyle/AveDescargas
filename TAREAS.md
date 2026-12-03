@@ -4,8 +4,8 @@
 
 ## Estado actual
 - **Rama activa:** `main` (Rondas 1–32 consolidadas · versión `v1.0.2`).
-- **Última ronda completada:** `v1.0.2` — opciones **Separar audio y vídeo** / **Unir audio y vídeo** en el menú contextual de [simple_editor_panel.py](simple_editor_panel.py).
-- **Tests:** **191 tests en verde** (`unittest` bajo `xvfb-run`) y `pyflakes` limpio en los 5 módulos de producción.
+- **Última actualización:** nuevo icono del águila azul con rayo amarillo ([`assets/mediagrabber-icon.png`](assets/mediagrabber-icon.png) y [`assets/mediagrabber.ico`](assets/mediagrabber.ico)) y formato **MP3** marcado por defecto en [`media_grabber.py`](media_grabber.py).
+- **Tests:** **193 tests en verde** (`unittest` bajo `xvfb-run`) y `pyflakes` limpio en los 5 módulos de producción.
 - **CI Windows (`Compilar para Windows`):** ejecución `#44469674403` (`success`, artefactos `AveDescargasEditor-exe` y `AveDescargasEditor-portable`).
 
 ## Pendientes / Próximas tareas
@@ -14,6 +14,11 @@
 ---
 
 ## Últimas rondas (más reciente arriba)
+
+- **Icono del águila con rayo y formato MP3 por defecto**
+  - [`assets/mediagrabber-icon.png`](assets/mediagrabber-icon.png) y [`assets/mediagrabber.ico`](assets/mediagrabber.ico): reemplazados con el icono limpio (fondo transparente, 256×256 PNG y `.ico` multi-resolución) del águila azul con rayo amarillo.
+  - [`media_grabber.py`](media_grabber.py): `MediaGrabberApp.__init__` / `setup_ui` inicializa `self.fmt_var` en `"mp3"` en lugar de `"mp4"`, dejando marcado **🎵 MP3** por defecto al abrir el programa.
+  - Tests: actualizado `test_window_title_includes_app_version` en [`test_media_grabber.py`](test_media_grabber.py) para verificar `fmt_var == "mp3"` por defecto y la alternancia de opciones de vídeo.
 
 - **Ronda 32 — Audio en separación vinculada, Spinbox al insertar/soltar y duración mínima 0.01 s**
   - [`simple_editor_panel.py`](simple_editor_panel.py): `toggle_linked_media` conserva `use_source_audio=clip.use_source_audio` al separar audio de un vídeo silenciado; `_drop_library_media` e `_insert_selected_media` llaman a `_commit_inspector_edits()` antes de cambiar el clip seleccionado.
