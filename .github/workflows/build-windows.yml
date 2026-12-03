@@ -107,3 +107,5 @@ jobs:
           files: |
             dist/AveDescargasEditor-${{ github.ref_name }}.exe
             release/AveDescargasEditor-${{ github.ref_name }}-portable.zip
+            dist/AveDescargasEditor.exe
+            release/AveDescargasEditor-portable.zip

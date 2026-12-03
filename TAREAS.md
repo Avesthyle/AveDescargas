@@ -3,10 +3,10 @@
 > **Para conversaciones nuevas:** lee **solo hasta la línea `HISTORIAL ANTIGUO`** (aprox. las primeras 75 líneas). Debajo se guarda el índice histórico de rondas anteriores para no cargar contexto innecesario.
 
 ## Estado actual
-- **Rama activa:** `main` (Rondas 1–32 consolidadas · versión `v1.0.2`).
-- **Última actualización:** nuevo icono del águila azul con rayo amarillo ([`assets/mediagrabber-icon.png`](assets/mediagrabber-icon.png) y [`assets/mediagrabber.ico`](assets/mediagrabber.ico)) y formato **MP3** marcado por defecto en [`media_grabber.py`](media_grabber.py).
+- **Rama activa:** `main` (versión `v1.0.3`).
+- **Última actualización:** nuevo icono del águila azul con rayo amarillo ([`assets/mediagrabber-icon.png`](assets/mediagrabber-icon.png) y [`assets/mediagrabber.ico`](assets/mediagrabber.ico)), formato **MP3** marcado por defecto en [`media_grabber.py`](media_grabber.py), documentación completa en [`README.md`](README.md) y enlaces directos `latest/download` en [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml).
 - **Tests:** **193 tests en verde** (`unittest` bajo `xvfb-run`) y `pyflakes` limpio en los 5 módulos de producción.
-- **CI Windows (`Compilar para Windows`):** ejecución `#44469674403` (`success`, artefactos `AveDescargasEditor-exe` y `AveDescargasEditor-portable`).
+- **CI Windows (`Compilar para Windows`):** ejecución `#47209814755` (`success`, artefactos `AveDescargasEditor-exe` y `AveDescargasEditor-portable`).
 
 ## Pendientes / Próximas tareas
 - [ ] Nuevas funcionalidades o mejoras que solicite el usuario en próximas conversaciones.

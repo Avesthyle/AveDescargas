@@ -2,6 +2,13 @@
 
 Notable project changes are recorded here.
 
+## [1.0.3] - 2026-12-03
+
+### Mejoras respecto a `1.0.2`
+- **Nuevo icono del programa**: águila azul con rayo amarillo en el ejecutable de Windows (`mediagrabber.ico`) y en la interfaz (`mediagrabber-icon.png`).
+- **Formato `MP3` por defecto**: al iniciar la aplicación se selecciona automáticamente `🎵 MP3` en lugar de `🎬 Vídeo`.
+- **Documentación y descargas directas**: `README.md` actualizado con el funcionamiento detallado de todas las herramientas y enlaces directos de un clic al ejecutable portable y suelto.
+
 ## [1.0.2] - 2026-11-21
 
 ### Mejoras respecto a `1.0.1`
