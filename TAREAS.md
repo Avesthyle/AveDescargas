@@ -6,7 +6,7 @@
 - **Rama activa:** `main` (versión `v1.0.4`).
 - **Última actualización:** corregida la selección de formatos de YouTube para MP3/vídeo con sonido, versión visible en la interfaz y dentro del portable, y enlace directo estable a la última publicación.
 - **Tests:** **193 tests en verde** (`unittest` bajo `xvfb-run`) y `pyflakes` limpio en los 5 módulos de producción.
-- **CI Windows (`Compilar para Windows`):** ejecución `#47209814755` (`success`, artefactos `AveDescargasEditor-exe` y `AveDescargasEditor-portable`).
+- **CI Windows (`Compilar para Windows`):** ejecución `#48981337373` (`success`, Release `v1.0.4` con ejecutables y ZIP portable estable/versionado).
 
 ## Pendientes / Próximas tareas
 - [ ] Nuevas funcionalidades o mejoras que solicite el usuario en próximas conversaciones.
