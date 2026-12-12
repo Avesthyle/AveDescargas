@@ -94,12 +94,10 @@ class NetworkResilienceTests(unittest.TestCase):
         self.assertGreaterEqual(options["retries"], 3)
         self.assertGreaterEqual(options["fragment_retries"], 3)
 
-    def test_silent_video_uses_youtube_client_that_exposes_video_only_formats(self):
+    def test_youtube_downloads_use_default_client_to_keep_audio_formats_available(self):
         self.assertEqual(youtube_extractor_options("mp4", False), {})
-        self.assertEqual(
-            youtube_extractor_options("mp4", True),
-            {"extractor_args": {"youtube": {"player_client": ["android"]}}},
-        )
+        self.assertEqual(youtube_extractor_options("mp4", True), {})
+        self.assertEqual(youtube_extractor_options("mp3", True), {})
 
 
 class HeavyClipNoticeTests(unittest.TestCase):

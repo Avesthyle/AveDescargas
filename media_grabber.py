@@ -7,7 +7,7 @@ Uso: python media_grabber.py
 import os
 import sys
 
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 import re
 import json
 import math
@@ -290,16 +290,8 @@ def heavy_clip_notice(target: dict, video_quality: str):
 
 
 def youtube_extractor_options(fmt: str, include_audio: bool) -> dict:
-    """Usa el cliente normal cuando hacen falta formatos de vídeo separado."""
-    if fmt == "mp4" and not include_audio:
-        return {}
-    return {
-        'extractor_args': {
-            'youtube': {
-                'player_client': ['android']
-            }
-        }
-    }
+    """Deja que yt-dlp elija el cliente que conserva todos los formatos disponibles."""
+    return {}
 
 def has_audio(info) -> bool:
     """Indica si los formatos elegidos por yt-dlp incluyen pista de audio."""
@@ -1179,7 +1171,7 @@ class MediaGrabberApp:
         header = tk.Frame(self.main_container, bg="#1a1a1a")
         header.pack(fill="x", pady=(0, 7))
 
-        lbl_title = tk.Label(header, text="AveDescargas", font=("Segoe UI", 16, "bold"), fg="#ffffff", bg="#1a1a1a")
+        lbl_title = tk.Label(header, text=f"AveDescargas v{APP_VERSION}", font=("Segoe UI", 16, "bold"), fg="#ffffff", bg="#1a1a1a")
         lbl_title.pack(anchor="w")
 
         lbl_sub = tk.Label(header, text="Descarga música y vídeos en alta calidad de YouTube, Instagram y Facebook", 

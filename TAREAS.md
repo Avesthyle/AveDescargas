@@ -3,8 +3,8 @@
 > **Para conversaciones nuevas:** lee **solo hasta la línea `HISTORIAL ANTIGUO`** (aprox. las primeras 75 líneas). Debajo se guarda el índice histórico de rondas anteriores para no cargar contexto innecesario.
 
 ## Estado actual
-- **Rama activa:** `main` (versión `v1.0.3`).
-- **Última actualización:** nuevo icono del águila azul con rayo amarillo ([`assets/mediagrabber-icon.png`](assets/mediagrabber-icon.png) y [`assets/mediagrabber.ico`](assets/mediagrabber.ico)), formato **MP3** marcado por defecto en [`media_grabber.py`](media_grabber.py), documentación completa en [`README.md`](README.md) y enlaces directos `latest/download` en [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml).
+- **Rama activa:** `main` (versión `v1.0.4`).
+- **Última actualización:** corregida la selección de formatos de YouTube para MP3/vídeo con sonido, versión visible en la interfaz y dentro del portable, y enlace directo estable a la última publicación.
 - **Tests:** **193 tests en verde** (`unittest` bajo `xvfb-run`) y `pyflakes` limpio en los 5 módulos de producción.
 - **CI Windows (`Compilar para Windows`):** ejecución `#47209814755` (`success`, artefactos `AveDescargasEditor-exe` y `AveDescargasEditor-portable`).
 
@@ -14,6 +14,11 @@
 ---
 
 ## Últimas rondas (más reciente arriba)
+
+- **v1.0.4 — Audio de YouTube y versión visible en el portable**
+  - [`media_grabber.py`](media_grabber.py): deja que `yt-dlp` elija el cliente de YouTube para evitar que Android oculte formatos de audio en sesiones SABR-only; `APP_VERSION` pasa a `1.0.4` y la cabecera muestra la versión.
+  - [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml): el ZIP estable conserva el enlace `releases/latest`, pero su carpeta, ejecutable y LEEME internos incluyen `v1.0.4`.
+  - [`test_media_grabber.py`](test_media_grabber.py): regresión que exige cliente predeterminado para MP3 y vídeo con sonido.
 
 - **Icono del águila con rayo y formato MP3 por defecto**
   - [`assets/mediagrabber-icon.png`](assets/mediagrabber-icon.png) y [`assets/mediagrabber.ico`](assets/mediagrabber.ico): reemplazados con el icono limpio (fondo transparente, 256×256 PNG y `.ico` multi-resolución) del águila azul con rayo amarillo.

@@ -14,14 +14,14 @@ Elige la opción que prefieras; la **versión portable** es la recomendada porqu
 
 | Opción | Descarga directa (1 clic) | Qué incluye |
 |---|---|---|
-| **Portable (Recomendado)** | ⬇️ **[Descargar AveDescargasEditor-portable.zip](https://github.com/Avesthyle/AveDescargas/releases/latest/download/AveDescargasEditor-portable.zip)** | `AveDescargasEditor.exe` + `ffmpeg` + guía `LEEME.txt` |
+| **Portable v1.0.4 (Recomendado)** | ⬇️ **[Descargar siempre la última versión](https://github.com/Avesthyle/AveDescargas/releases/latest/download/AveDescargasEditor-portable.zip)** | Carpeta y ejecutable con versión visible + `ffmpeg` + guía `LEEME` |
 | **Solo ejecutable** | ⬇️ **[Descargar AveDescargasEditor.exe](https://github.com/Avesthyle/AveDescargas/releases/latest/download/AveDescargasEditor.exe)** | Solo el `.exe` (requiere tener FFmpeg en el equipo) |
 | **Todas las versiones** | 📦 **[Ver todas las Releases en GitHub](https://github.com/Avesthyle/AveDescargas/releases)** | Historial de versiones y notas de cada publicación |
 
 ### Cómo usar la versión portable
 1. Haz clic en **[Descargar AveDescargasEditor-portable.zip](https://github.com/Avesthyle/AveDescargas/releases/latest/download/AveDescargasEditor-portable.zip)**.
 2. Descomprime la carpeta ZIP donde quieras (por ejemplo, en el Escritorio o en `Documentos`).
-3. Abre **`AveDescargasEditor.exe`** (no separes el `.exe` de la carpeta `ffmpeg` que viene dentro).
+3. Abre **`AveDescargasEditor-v1.0.4.exe`** (no lo separes de la carpeta `ffmpeg` que viene dentro). La versión también aparece en la cabecera y en el título de la ventana.
 4. Si Windows SmartScreen muestra *"Windows protegió su PC"*, pulsa **"Más información" → "Ejecutar de todas formas"** (el ejecutable no está firmado digitalmente).
 
 > **Nota sobre el `.exe` suelto:** es un ejecutable único de PyInstaller y no necesita Python, pero sí requiere tener `ffmpeg`, `ffprobe` y `ffplay` en el `PATH` del sistema, en `C:\ffmpeg\bin` o dentro de una carpeta `ffmpeg\bin` junto al `.exe`.

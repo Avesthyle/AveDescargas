@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.4
+
+- Corregida la descarga MP3 de vídeos de YouTube afectados por el modo SABR-only: ya no se fuerza el cliente Android cuando oculta los formatos de audio.
+- La versión aparece en la cabecera de la aplicación y dentro del paquete portable (carpeta, ejecutable y LEEME).
+- El enlace recomendado permanece en `releases/latest/download/AveDescargasEditor-portable.zip` para entregar siempre la última publicación.
+
 Notable project changes are recorded here.
 
 ## [1.0.3] - 2026-12-03

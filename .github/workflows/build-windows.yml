@@ -62,6 +62,12 @@ jobs:
       - name: Compilar ejecutable
         run: pyinstaller --noconfirm AveDescargasEditor.spec
 
+      - name: Leer versión de AveDescargas
+        shell: pwsh
+        run: |
+          $version = python -c "import media_grabber; print(media_grabber.APP_VERSION)"
+          "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Comprobar que el ejecutable arranca
         shell: pwsh
         run: |
@@ -74,11 +80,12 @@ jobs:
       - name: Preparar ZIP portable (con FFmpeg)
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path release\AveDescargasEditor | Out-Null
-          Copy-Item dist\AveDescargasEditor.exe release\AveDescargasEditor\
-          Copy-Item -Recurse ffmpeg release\AveDescargasEditor\ffmpeg
-          Copy-Item docs\LEEME.txt release\AveDescargasEditor\LEEME.txt
-          Compress-Archive -Path release\AveDescargasEditor -DestinationPath release\AveDescargasEditor-portable.zip
+          $folder = "release\AveDescargasEditor-v$env:APP_VERSION"
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          Copy-Item dist\AveDescargasEditor.exe "$folder\AveDescargasEditor-v$env:APP_VERSION.exe"
+          Copy-Item -Recurse ffmpeg "$folder\ffmpeg"
+          Copy-Item docs\LEEME.txt "$folder\LEEME-v$env:APP_VERSION.txt"
+          Compress-Archive -Path $folder -DestinationPath release\AveDescargasEditor-portable.zip
 
       - uses: actions/upload-artifact@v4
         with:
