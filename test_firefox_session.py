@@ -4,6 +4,11 @@ import media_grabber as app
 
 
 class FirefoxSessionTests(unittest.TestCase):
+    def test_portable_firefox_is_preferred(self):
+        with patch.object(app.os.path, "isfile", side_effect=lambda p: p.endswith("firefox.exe")):
+            path = app.find_firefox_executable()
+        self.assertIn("firefox", path.lower())
+
     def test_existing_session_failure_prompts_once_then_retries(self):
         calls = []
 

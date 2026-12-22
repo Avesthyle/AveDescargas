@@ -1,13 +1,17 @@
-## AveDescargas v1.0.4 — Descargas de YouTube corregidas y versión visible
+# AveDescargas v1.0.11
 
-**Descarga directa (recomendada — pinchar y descargar):**
-- 📦 **[AveDescargasEditor-portable.zip](https://github.com/Avesthyle/AveDescargas/releases/latest/download/AveDescargasEditor-portable.zip)** *(incluye FFmpeg: descomprimir y abrir `AveDescargasEditor-v1.0.4.exe`)*
-- ⚡ **[AveDescargasEditor.exe](https://github.com/Avesthyle/AveDescargas/releases/latest/download/AveDescargasEditor.exe)** *(solo ejecutable; requiere tener FFmpeg instalado en el equipo)*
+## Descarga recomendada
 
-### Novedades de `v1.0.4`
-- **Audio de YouTube corregido**: AveDescargas deja de forzar el cliente Android, que en algunos vídeos solo devolvía imágenes y provocaba `Requested format is not available`.
-- **Versión siempre visible**: la cabecera, el título, la carpeta portátil, el ejecutable y el archivo LEEME muestran `v1.0.4`.
-- **Descarga estable de la última versión**: el enlace recomendado continúa apuntando a `releases/latest`, por lo que siempre descarga la publicación más reciente.
+Descarga el ZIP portable, descomprímelo y abre AveDescargasEditor-v1.0.11.exe.
+El paquete incluye FFmpeg, Node.js y Firefox para el perfil independiente de YouTube.
 
-Historial completo de versiones: [CHANGELOG.md](https://github.com/Avesthyle/AveDescargas/blob/main/CHANGELOG.md)
-Guía del editor: [docs/EDITOR.md](https://github.com/Avesthyle/AveDescargas/blob/main/docs/EDITOR.md)
+## Novedades
+
+- Inicio de sesión de YouTube con Firefox dedicado y un único reintento.
+- Avisos para cerrar Firefox antes de continuar y detener el lote si YouTube sigue solicitando acceso.
+- Versión visible en la portada, la ventana y las propiedades del ejecutable.
+- Progreso de listas con contador y tiempo estimado.
+- Editor multipista y descarga de fragmentos.
+
+El ejecutable independiente necesita FFmpeg y, para el acceso mediante sesión, Firefox.
+YouTube puede rechazar una sesión aunque se haya iniciado correctamente.

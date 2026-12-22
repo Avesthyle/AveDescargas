@@ -21,10 +21,29 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Preparar Firefox portable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest 'https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=en-US' -OutFile firefox-setup.exe
+          $signature = Get-AuthenticodeSignature firefox-setup.exe
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Mozilla') {
+            throw 'Firma de Firefox no válida'
+          }
+          & 'C:\Program Files\7-Zip\7z.exe' x firefox-setup.exe '-ofirefox-extracted' -y
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo extraer Firefox' }
+          $firefox = Get-ChildItem firefox-extracted -Recurse -Filter firefox.exe | Select-Object -First 1
+          if (-not $firefox) { throw 'Firefox no encontrado en el paquete' }
+          Copy-Item -Recurse -LiteralPath $firefox.DirectoryName -Destination firefox
 
       - name: Descargar FFmpeg portable
         shell: pwsh
@@ -57,7 +76,7 @@ jobs:
           "$PWD\ffmpeg\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Tests (lógica + interfaz)
-        run: python -m unittest -v test_magnetic_timeline test_media_editor test_media_grabber test_editor_panel_gui
+        run: python -m unittest -v test_magnetic_timeline test_media_editor test_media_grabber test_editor_panel_gui test_firefox_session test_auth_dialog test_playlist_progress test_session_cleanup
 
       - name: Compilar ejecutable
         run: pyinstaller --noconfirm AveDescargasEditor.spec
@@ -84,6 +103,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path $folder | Out-Null
           Copy-Item dist\AveDescargasEditor.exe "$folder\AveDescargasEditor-v$env:APP_VERSION.exe"
           Copy-Item -Recurse ffmpeg "$folder\ffmpeg"
+          Copy-Item -Recurse firefox "$folder\firefox"
+          New-Item -ItemType Directory -Force -Path "$folder\node" | Out-Null
+          Copy-Item (Get-Command node).Source "$folder\node\node.exe"
+          Copy-Item (Join-Path (Split-Path (Get-Command node).Source) 'LICENSE') "$folder\node\LICENSE.txt" -ErrorAction SilentlyContinue
           Copy-Item docs\LEEME.txt "$folder\LEEME-v$env:APP_VERSION.txt"
           Compress-Archive -Path $folder -DestinationPath release\AveDescargasEditor-portable.zip
 
@@ -116,3 +139,17 @@ jobs:
             release/AveDescargasEditor-${{ github.ref_name }}-portable.zip
             dist/AveDescargasEditor.exe
             release/AveDescargasEditor-portable.zip
+
+      - name: Publicar versión nueva desde main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:APP_VERSION"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "Release $tag ya existe"; exit 0 }
+          Copy-Item dist/AveDescargasEditor.exe "dist/AveDescargasEditor-$tag.exe"
+          Copy-Item release/AveDescargasEditor-portable.zip "release/AveDescargasEditor-$tag-portable.zip"
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "AveDescargas $tag" --notes-file docs/RELEASE_NOTES.md --generate-notes "dist/AveDescargasEditor.exe" "dist/AveDescargasEditor-$tag.exe" "release/AveDescargasEditor-portable.zip" "release/AveDescargasEditor-$tag-portable.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo publicar la versión' }

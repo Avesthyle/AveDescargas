@@ -232,7 +232,11 @@ def open_youtube_in_browser(url="https://www.youtube.com/"):
 
 
 def find_firefox_executable():
+    app_dir = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
     candidates = [
+        os.path.join(app_dir, "firefox", "firefox.exe"),
+        os.path.join(app_dir, "firefox", "core", "firefox.exe"),
+    ] + [
         os.path.join(os.environ.get(key, ""), "Mozilla Firefox", "firefox.exe")
         for key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")
     ]
@@ -445,6 +449,12 @@ def unsupported_download_reason(url: str):
             "sin conexión desde la aplicación oficial de Spotify."
         )
     return None
+
+
+def get_node_path():
+    app_dir = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+    bundled = os.path.join(app_dir, "node", "node.exe")
+    return bundled if os.path.isfile(bundled) else shutil.which("node")
 
 
 def has_playlist_reference(url: str) -> bool:
@@ -733,7 +743,7 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                 if notice:
                     ui_queue.put({'type': 'log', 'text': notice, 'level': 'warning'})
 
-            node_path = shutil.which("node")
+            node_path = get_node_path()
             ydl_opts = {
                 # El ID evita que dos vídeos con el mismo título se sobrescriban.
                 'outtmpl': build_output_template(output_dir, target),
