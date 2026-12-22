@@ -43,4 +43,5 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon='assets/mediagrabber.ico',
+    version='windows_version.txt',
 )
