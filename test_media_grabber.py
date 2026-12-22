@@ -126,7 +126,7 @@ class HeavyClipNoticeTests(unittest.TestCase):
 class YouTubeAuthenticationTests(unittest.TestCase):
     def test_detects_bot_confirmation_and_sign_in_errors(self):
         self.assertTrue(is_youtube_auth_challenge("Sign in to confirm you’re not a bot"))
-        self.assertTrue(is_youtube_auth_challenge("Use --cookies-from-browser for authentication"))
+        self.assertFalse(is_youtube_auth_challenge("Use --cookies-from-browser for authentication"))
         self.assertTrue(is_youtube_auth_challenge("Sign in to confirm your age"))
 
     def test_does_not_prompt_for_unrelated_errors(self):
@@ -654,7 +654,12 @@ class PlaylistHandlingTests(unittest.TestCase):
                 media_grabber.CANCEL_REQUESTED = True
                 return fake_proc
 
-            with mock.patch("media_grabber.get_ffmpeg_path", return_value="ffmpeg"), \
+            def decline_login(request):
+                if request.get("type") == "youtube_login_session":
+                    request["ready"].set()
+
+            with mock.patch("media_grabber.ui_queue.put", side_effect=decline_login), \
+                 mock.patch("media_grabber.get_ffmpeg_path", return_value="ffmpeg"), \
                  mock.patch("media_grabber.yt_dlp.YoutubeDL", AuthYDL), \
                  mock.patch("media_grabber.youtube_profile_has_cookies", return_value=False), \
                  mock.patch("media_grabber.open_youtube_login_browser", side_effect=open_chrome):
