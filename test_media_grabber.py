@@ -633,7 +633,7 @@ class PlaylistHandlingTests(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertEqual(resolved_urls, ["HTTPS://example.com/v"])
 
-            # 3. Cancelar mientras Chrome de YouTube está abierto termina login_process
+            # 3. Un desafío de YouTube solicita abrir el navegador al usuario
             terminated = []
             fake_proc = types.SimpleNamespace(
                 poll=lambda: None,
@@ -661,7 +661,7 @@ class PlaylistHandlingTests(unittest.TestCase):
                 media_grabber.run_downloads_thread(
                     [{"url": "https://www.youtube.com/watch?v=abc"}], "/tmp", "mp4", "1080p (Full HD)"
                 )
-            self.assertEqual(terminated, [True])
+            self.assertEqual(terminated, [])
 
             # 4. on_close confirma también cuando IS_DOWNLOADING está activo
             destroyed = []
