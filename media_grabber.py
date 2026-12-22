@@ -7,7 +7,7 @@ Uso: python media_grabber.py
 import os
 import sys
 
-APP_VERSION = "1.0.10"
+APP_VERSION = "1.0.11"
 import re
 import json
 import math
@@ -70,6 +70,7 @@ def get_ffmpeg_path():
 DEFAULT_FOLDER = os.path.join(os.path.expanduser("~"), "Downloads", "MediaGrabber")
 SETTINGS_PATH = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "MediaGrabber", "settings.json")
 YOUTUBE_CHROME_PROFILE = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "MediaGrabber", "ChromeProfile")
+YOUTUBE_FIREFOX_PROFILE = os.path.join(os.path.dirname(YOUTUBE_CHROME_PROFILE), "YouTubeFirefox")
 IS_DOWNLOADING = False
 CANCEL_REQUESTED = False
 ui_queue = queue.Queue()
@@ -122,8 +123,6 @@ def is_youtube_auth_challenge(error) -> bool:
         "sign in to confirm you’re not a bot",
         "sign in to confirm your age",
         "this video is age-restricted",
-        "cookies-from-browser",
-        "for the authentication",
     )
     return any(marker in text for marker in markers)
 
@@ -193,6 +192,8 @@ def clear_youtube_session(settings, settings_path=SETTINGS_PATH, profile_path=YO
         raise ValueError("Ruta de perfil no válida.")
     if os.path.isdir(profile_path):
         shutil.rmtree(profile_path)
+    if profile_path == YOUTUBE_CHROME_PROFILE and os.path.isdir(YOUTUBE_FIREFOX_PROFILE):
+        shutil.rmtree(YOUTUBE_FIREFOX_PROFILE)
     updated = dict(settings)
     updated.pop("youtube_cookie_file", None)
     save_settings(settings_path, updated)
@@ -228,6 +229,58 @@ def open_youtube_login_browser(url: str = "https://www.youtube.com/",
 def open_youtube_in_browser(url="https://www.youtube.com/"):
     """Abre YouTube en el navegador predeterminado del usuario."""
     return webbrowser.open(url, new=2)
+
+
+def find_firefox_executable():
+    candidates = [
+        os.path.join(os.environ.get(key, ""), "Mozilla Firefox", "firefox.exe")
+        for key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")
+    ]
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\App Paths\firefox.exe") as key:
+            candidates.append(winreg.QueryValue(key, None))
+    except (ImportError, OSError):
+        pass
+    return next((path for path in candidates if path and os.path.isfile(path)), None)
+
+
+def open_dedicated_firefox(url, profile=YOUTUBE_FIREFOX_PROFILE):
+    executable = find_firefox_executable()
+    if not executable:
+        raise FileNotFoundError("Instala Firefox para usar el perfil de sesión de AveDescargas.")
+    os.makedirs(profile, exist_ok=True)
+    return subprocess.Popen([executable, "-no-remote", "-profile", profile, url])
+
+
+def firefox_session_options(options, profile=YOUTUBE_FIREFOX_PROFILE):
+    result = dict(options)
+    result.pop("cookiefile", None)
+    result["cookiesfrombrowser"] = ("firefox", profile)
+    return result
+
+
+def has_firefox_session(profile=YOUTUBE_FIREFOX_PROFILE):
+    return os.path.isfile(os.path.join(profile, "cookies.sqlite"))
+
+
+def firefox_profile_busy(profile=YOUTUBE_FIREFOX_PROFILE):
+    return any(os.path.exists(os.path.join(profile, name))
+               for name in ("parent.lock", ".parentlock", "lock"))
+
+
+def request_youtube_login(url):
+    """Espera la decisión de la interfaz sin bloquear su hilo."""
+    request = {'type': 'youtube_login_session', 'url': url,
+               'ready': threading.Event(), 'confirmed': False}
+    ui_queue.put(request)
+    while not request['ready'].wait(0.25):
+        if CANCEL_REQUESTED:
+            raise DownloadCancelledException("Cancelado por el usuario")
+    if CANCEL_REQUESTED:
+        raise DownloadCancelledException("Cancelado por el usuario")
+    return request['confirmed']
 
 
 def close_chrome_gracefully(timeout_seconds: int = 15) -> bool:
@@ -341,6 +394,10 @@ def has_audio(info) -> bool:
 
 # --- Custom Exception for Cancellation ---
 class DownloadCancelledException(Exception):
+    pass
+
+
+class YouTubeSessionRequired(Exception):
     pass
 
 # --- Helpers ---
@@ -763,11 +820,15 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                 attempts += ['firefox', 'edge', 'chrome', 'brave', 'opera']
             try:
                 last_error = None
+                session_attempted = False
+                login_prompted = False
                 for browser in attempts:
                     if CANCEL_REQUESTED:
                         raise DownloadCancelledException("Cancelado por el usuario")
                     opts = dict(ydl_opts)
-                    if browser:
+                    if browser == 'firefox_session':
+                        opts = firefox_session_options(ydl_opts)
+                    elif browser:
                         opts = (youtube_cookie_file_options(ydl_opts, cookie_file)
                                 if browser == 'cookiefile'
                                 else authenticated_retry_options(ydl_opts, browser, platform))
@@ -793,8 +854,22 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                         if last_error is None:
                             last_error = attempt_error
                         if platform == 'youtube' and is_youtube_auth_challenge(attempt_error):
-                            ui_queue.put({'type': 'youtube_open_browser', 'url': url})
-                            break
+                            last_error = attempt_error
+                            if browser is None and not session_attempted and has_firefox_session():
+                                session_attempted = True
+                                attempts.append('firefox_session')
+                                continue
+                            if not login_prompted:
+                                login_prompted = True
+                                if request_youtube_login(url):
+                                    session_attempted = True
+                                    attempts.append('firefox_session')
+                                    continue
+                            raise YouTubeSessionRequired(str(attempt_error)) from attempt_error
+                        if platform == 'youtube' and browser == 'firefox_session' and browser is not None:
+                            last_error = attempt_error
+                        if platform == 'youtube' and browser == 'firefox_session':
+                            last_error = attempt_error
                         if platform != 'instagram':
                             break
                 if last_error:
@@ -803,6 +878,11 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
             except DownloadCancelledException:
                 cancelled = True
                 ui_queue.put({'type': 'log', 'text': '🚫 Proceso interrumpido por el usuario.', 'level': 'warning'})
+                break
+            except YouTubeSessionRequired as exc:
+                err_count += 1
+                ui_queue.put({'type': 'log', 'text': 'YouTube sigue solicitando autenticación. '
+                              'Se detiene el lote para evitar avisos repetidos. ' + str(exc), 'level': 'error'})
                 break
             except Exception as e:
                 err_msg = str(e)
@@ -1884,6 +1964,37 @@ class MediaGrabberApp:
 
                 elif m_type == 'youtube_open_browser':
                     self.handle_youtube_auth_error(msg.get("url") or "https://www.youtube.com/")
+
+                elif m_type == 'youtube_login_session':
+                    try:
+                        if messagebox.askyesno(
+                            "Iniciar sesión en YouTube",
+                            "YouTube requiere verificar el acceso. ¿Abrir Firefox con un perfil separado "
+                            "para iniciar sesión y reintentar la descarga?"
+                        ):
+                            open_dedicated_firefox(msg.get("url") or "https://www.youtube.com/")
+                            while True:
+                                confirmed = messagebox.askokcancel(
+                                    "Completar inicio de sesión",
+                                    "Inicia sesión en YouTube en Firefox, cierra la ventana de "
+                                    "AveDescargas y pulsa Aceptar. Puedes cancelar el reintento."
+                                )
+                                if not confirmed:
+                                    break
+                                if firefox_profile_busy():
+                                    messagebox.showwarning("Firefox sigue abierto",
+                                                           "Cierra el Firefox de AveDescargas antes de continuar.")
+                                    continue
+                                if not has_firefox_session():
+                                    messagebox.showwarning("Sesión no encontrada",
+                                                           "No se encontró la sesión. Puedes abrir Firefox de nuevo o cancelar.")
+                                    break
+                                msg["confirmed"] = True
+                                break
+                    except (OSError, ValueError) as exc:
+                        messagebox.showerror("No se pudo abrir Firefox", str(exc))
+                    finally:
+                        msg["ready"].set()
 
                 elif m_type == 'active_url':
                     idx = (msg.get('index') or 0) + 1
