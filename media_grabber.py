@@ -7,7 +7,7 @@ Uso: python media_grabber.py
 import os
 import sys
 
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 import re
 import json
 import math
@@ -157,6 +157,23 @@ def authenticated_retry_options(base_options: dict, browser: str, platform: str,
     else:
         options["cookiesfrombrowser"] = (browser,)
     return options
+
+
+def youtube_cookie_file_options(base_options, cookie_file):
+    """Usa únicamente el archivo que el usuario haya elegido."""
+    options = dict(base_options)
+    options.pop("cookiesfrombrowser", None)
+    options.pop("extractor_args", None)
+    options["cookiefile"] = cookie_file
+    return options
+
+
+def is_cookie_access_error(error):
+    message = str(error).lower()
+    return any(marker in message for marker in (
+        "could not copy chrome cookie database", "failed to decrypt with dpapi",
+        "permission denied", "database is locked", "app-bound",
+    ))
 
 
 def youtube_profile_has_cookies(profile_path: str = YOUTUBE_CHROME_PROFILE) -> bool:
@@ -514,7 +531,55 @@ class YtDlpLogger:
     def error(self, msg):
         ui_queue.put({'type': 'log', 'text': msg, 'level': 'error'})
 
-def progress_hook(d):
+def playlist_progress_text(index, total, eta=None):
+    """Describe el avance del lote sin confundirlo con el porcentaje del archivo."""
+    label = f"{index}/{total}" if total else str(index)
+    remaining = f" · Tiempo restante estimado: {format_remaining(eta)}" if eta is not None else ""
+    return f"Lista {label}{remaining}"
+
+
+def format_remaining(seconds):
+    try:
+        seconds = float(seconds)
+        if not math.isfinite(seconds) or seconds < 0:
+            return "desconocido"
+        minutes, seconds = divmod(int(seconds), 60)
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+    except (TypeError, ValueError, OverflowError):
+        return "desconocido"
+
+
+def estimated_batch_remaining(started, index, total, percent=0, now=None):
+    """Estima por ritmo observado; incluye el tiempo de archivos anteriores."""
+    completed = max(0, index - 1) + max(0, min(100, percent)) / 100
+    if not started or completed < 0.05 or total < completed:
+        return None
+    elapsed = (time.monotonic() if now is None else now) - started
+    return max(0, elapsed / completed * (total - completed))
+
+
+def expand_download_batches(targets, fetch=fetch_playlist_entries):
+    """Enumera listas elegidas para contar cada archivo terminado o fallido."""
+    expanded = []
+    for target in targets:
+        if not target.get("allow_playlist"):
+            expanded.append(target)
+            continue
+        try:
+            entries = fetch(target["url"])
+        except Exception:
+            entries = []
+        if entries:
+            expanded.extend({**target, "url": entry["url"], "allow_playlist": False}
+                            for entry in entries if entry.get("url"))
+        else:
+            # Deja que yt-dlp intente la lista si no pudo enumerarse.
+            expanded.append(target)
+    return expanded
+
+
+def progress_hook(d, batch=None):
     if CANCEL_REQUESTED:
         raise DownloadCancelledException("Cancelado por el usuario")
 
@@ -545,16 +610,19 @@ def progress_hook(d):
             'percent_str': percent_str,
             'speed': speed_str,
             'eta': eta_str,
-            'filename': filename
+            'filename': filename,
+            'batch': batch
         })
     elif status == 'finished':
+        if batch:
+            return  # El archivo aún puede estar convirtiéndose con FFmpeg.
         ui_queue.put({
             'type': 'finished_download',
             'filename': os.path.basename(d.get('filename', ''))
         })
 
 # --- Background Worker Thread ---
-def run_downloads_thread(download_targets, output_dir, fmt, video_quality, include_audio=True):
+def run_downloads_thread(download_targets, output_dir, fmt, video_quality, include_audio=True, cookie_file=None):
     global IS_DOWNLOADING, CANCEL_REQUESTED
     IS_DOWNLOADING = True
     CANCEL_REQUESTED = False
@@ -565,7 +633,11 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
 
     try:
         ffmpeg_path = get_ffmpeg_path()
+        if any(target.get('allow_playlist') for target in download_targets):
+            ui_queue.put({'type': 'log', 'text': '📋 Preparando los elementos de la lista…', 'level': 'normal'})
+            download_targets = expand_download_batches(download_targets)
         ui_queue.put({'type': 'start', 'total': len(download_targets)})
+        batch_started = time.monotonic()
 
         for index, target in enumerate(download_targets):
             if CANCEL_REQUESTED:
@@ -577,7 +649,8 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                 continue
 
             platform = detect_platform(url)
-            ui_queue.put({'type': 'active_url', 'index': index, 'url': url, 'platform': platform})
+            batch = {'index': index + 1, 'total': len(download_targets), 'started': batch_started}
+            ui_queue.put({'type': 'active_url', 'index': index, 'total': len(download_targets), 'url': url, 'platform': platform})
             if fmt == "mp4":
                 notice = heavy_clip_notice(target, video_quality)
                 if notice:
@@ -589,7 +662,7 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                 'outtmpl': build_output_template(output_dir, target),
                 'overwrites': False,
                 'logger': YtDlpLogger(),
-                'progress_hooks': [progress_hook],
+                'progress_hooks': [lambda d, b=batch: progress_hook(d, b)],
                 'nocheckcertificate': True,
                 'ignoreerrors': False,
                 'no_color': True,
@@ -666,6 +739,8 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
             # Instagram solo entrega el audio de algunas publicaciones a sesiones
             # iniciadas: si falla sin sesión, se reintenta con cookies del navegador.
             attempts = [None]
+            if platform == 'youtube' and cookie_file and os.path.isfile(cookie_file):
+                attempts.append('cookiefile')
             if platform == 'instagram':
                 attempts += ['firefox', 'edge', 'chrome', 'brave', 'opera']
             try:
@@ -676,9 +751,12 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                         raise DownloadCancelledException("Cancelado por el usuario")
                     opts = dict(ydl_opts)
                     if browser:
-                        opts = authenticated_retry_options(ydl_opts, browser, platform)
+                        opts = (youtube_cookie_file_options(ydl_opts, cookie_file)
+                                if browser == 'cookiefile'
+                                else authenticated_retry_options(ydl_opts, browser, platform))
                         service = 'YouTube' if platform == 'youtube' else 'Instagram'
-                        shown_browser = 'chrome' if browser.startswith('chrome') else browser
+                        shown_browser = ('archivo de sesión' if browser == 'cookiefile'
+                                         else 'chrome' if browser.startswith('chrome') else browser)
                         ui_queue.put({'type': 'log', 'text': f'🔑 Reintentando {service} con la sesión de {shown_browser}...', 'level': 'warning'})
                     try:
                         with yt_dlp.YoutubeDL(opts) as ydl:
@@ -697,7 +775,13 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                         # Conserva el error real (sin audio) y no el de cookies
                         if last_error is None:
                             last_error = attempt_error
+                        if platform == 'youtube' and is_cookie_access_error(attempt_error):
+                            ui_queue.put({'type': 'log', 'text': '⚠️ Chrome no permite leer la sesión. Puedes seleccionar un archivo de cookies de YouTube en ajustes de sesión.', 'level': 'warning'})
                         if platform == 'youtube' and is_youtube_auth_challenge(attempt_error):
+                            if browser is None and 'cookiefile' in attempts:
+                                continue
+                            if browser == 'cookiefile':
+                                ui_queue.put({'type': 'log', 'text': '⚠️ El archivo de sesión no resolvió la solicitud de YouTube. Revisa si sigue vigente.', 'level': 'warning'})
                             if browser is None and youtube_profile_has_cookies():
                                 attempts.append('chrome')
                                 continue
@@ -1204,6 +1288,9 @@ class MediaGrabberApp:
                                    activebackground="#4a4a4a", activeforeground="#ffffff", relief="flat", bd=0, 
                                    padx=8, pady=3, command=self.clear_urls)
         btn_clear_urls.pack(anchor="e", padx=10, pady=(0, 6))
+        tk.Button(card_urls, text="Sesión de YouTube…", command=self.select_youtube_cookie_file,
+                  font=("Segoe UI", 8), bg="#383838", fg="#ffffff", relief="flat",
+                  padx=8, pady=3).pack(anchor="e", padx=10, pady=(0, 6))
 
         # 3. Settings Card (Folder & Format)
         card_settings = tk.Frame(self.main_container, bg="#262626", bd=1, relief="flat", highlightbackground="#333333", highlightthickness=1)
@@ -1486,6 +1573,34 @@ class MediaGrabberApp:
             except OSError:
                 pass
 
+    def select_youtube_cookie_file(self):
+        if not messagebox.askyesno(
+            "Sesión de YouTube",
+            "¿Seleccionar un archivo cookies.txt de YouTube en formato Netscape? "
+            "Contiene datos privados de sesión. Guárdalo de forma segura. "
+            "Si eliges No, se quitará la configuración guardada."
+        ):
+            self.settings.pop("youtube_cookie_file", None)
+            try:
+                save_settings(SETTINGS_PATH, self.settings)
+            except OSError as exc:
+                messagebox.showerror("No se pudo guardar", str(exc))
+            return
+        path = filedialog.askopenfilename(title="Seleccionar cookies.txt",
+                                          filetypes=[("Archivos de texto", "*.txt"), ("Todos", "*.*")])
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8-sig") as handle:
+                header = handle.readline().strip()
+            if header not in ("# Netscape HTTP Cookie File", "# HTTP Cookie File"):
+                raise ValueError("El archivo debe tener el formato Netscape de cookies.")
+            self.settings["youtube_cookie_file"] = path
+            save_settings(SETTINGS_PATH, self.settings)
+            messagebox.showinfo("Sesión configurada", "Se usará este archivo si YouTube solicita iniciar sesión.")
+        except (OSError, ValueError, UnicodeError) as exc:
+            messagebox.showerror("Archivo de sesión no válido", str(exc))
+
     def load_title_async(self, force=False):
         urls = [u.strip() for u in self.url_input.get("1.0", tk.END).splitlines() if u.strip()]
         current_name = self.custom_name_var.get().strip()
@@ -1688,7 +1803,8 @@ class MediaGrabberApp:
         try:
             t = threading.Thread(
                 target=run_downloads_thread,
-                args=(download_targets, output_dir, fmt, video_quality, include_audio),
+            args=(download_targets, output_dir, fmt, video_quality, include_audio,
+                  self.settings.get("youtube_cookie_file")),
                 daemon=True,
             )
             t.start()
@@ -1748,7 +1864,8 @@ class MediaGrabberApp:
                     url = msg.get('url') or ''
                     platform = (msg.get('platform') or 'general').upper()
                     self.log_to_terminal(f"📥 [{idx}] Descargando ({platform}): {url}", "normal")
-                    self.lbl_status.configure(text=f"Procesando enlace {idx}...", fg="#ffffff")
+                    total = msg.get('total') or 1
+                    self.lbl_status.configure(text=f"{playlist_progress_text(idx, total)} · Preparando archivo…", fg="#ffffff")
                     self.progress_bar['value'] = 0
 
                 elif m_type == 'progress':
@@ -1764,7 +1881,10 @@ class MediaGrabberApp:
                     eta = msg.get('eta') or ''
 
                     self.progress_bar['value'] = percent
-                    self.lbl_status.configure(text=f"Descargando: {percent_str} | Velocidad: {speed} | Tiempo restante: {eta}", fg="#0078d4")
+                    batch = msg.get('batch') or {}
+                    remaining = estimated_batch_remaining(batch.get('started'), batch.get('index', 1), batch.get('total', 1), percent)
+                    prefix = playlist_progress_text(batch.get('index', 1), batch.get('total'), remaining) + " | " if batch.get('total', 0) > 1 else ""
+                    self.lbl_status.configure(text=f"{prefix}Archivo: {percent_str} | Velocidad: {speed} | Archivo restante: {eta}", fg="#0078d4")
 
                 elif m_type == 'finished_download':
                     fname = msg.get('filename') or ''
