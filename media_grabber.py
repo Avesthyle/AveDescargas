@@ -7,7 +7,7 @@ Uso: python media_grabber.py
 import os
 import sys
 
-APP_VERSION = "1.0.6"
+APP_VERSION = "1.0.8"
 import re
 import json
 import math
@@ -182,6 +182,20 @@ def youtube_profile_has_cookies(profile_path: str = YOUTUBE_CHROME_PROFILE) -> b
         return os.path.isfile(cookie_file) and os.path.getsize(cookie_file) > 0
     except OSError:
         return False
+
+
+def clear_youtube_session(settings, settings_path=SETTINGS_PATH, profile_path=YOUTUBE_CHROME_PROFILE):
+    """Desvincula el archivo elegido y elimina solo el perfil exclusivo de AveDescargas."""
+    expected = os.path.normcase(os.path.abspath(YOUTUBE_CHROME_PROFILE))
+    actual = os.path.normcase(os.path.abspath(profile_path))
+    if actual != expected:
+        raise ValueError("Ruta de perfil no válida.")
+    if os.path.isdir(profile_path):
+        shutil.rmtree(profile_path)
+    updated = dict(settings)
+    updated.pop("youtube_cookie_file", None)
+    save_settings(settings_path, updated)
+    return updated
 
 
 def find_chrome_executable():
@@ -663,7 +677,7 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                 'overwrites': False,
                 'logger': YtDlpLogger(),
                 'progress_hooks': [lambda d, b=batch: progress_hook(d, b)],
-                'nocheckcertificate': True,
+                'nocheckcertificate': False,
                 'ignoreerrors': False,
                 'no_color': True,
                 'quiet': True,
@@ -776,7 +790,18 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                         if last_error is None:
                             last_error = attempt_error
                         if platform == 'youtube' and is_cookie_access_error(attempt_error):
-                            ui_queue.put({'type': 'log', 'text': '⚠️ Chrome no permite leer la sesión. Puedes seleccionar un archivo de cookies de YouTube en ajustes de sesión.', 'level': 'warning'})
+                            ui_queue.put({'type': 'log', 'text': '⚠️ Chrome no permite leer la sesión. Selecciona un archivo de sesión para reintentar.', 'level': 'warning'})
+                            request = {'type': 'youtube_session_file', 'ready': threading.Event(), 'path': None}
+                            ui_queue.put(request)
+                            while not request['ready'].wait(0.25):
+                                if CANCEL_REQUESTED:
+                                    raise DownloadCancelledException("Cancelado por el usuario")
+                            if request.get('path'):
+                                cookie_file = request['path']
+                                attempts.append('cookiefile')
+                                continue
+                            last_error = attempt_error
+                            break
                         if platform == 'youtube' and is_youtube_auth_challenge(attempt_error):
                             if browser is None and 'cookiefile' in attempts:
                                 continue
@@ -1291,6 +1316,9 @@ class MediaGrabberApp:
         tk.Button(card_urls, text="Sesión de YouTube…", command=self.select_youtube_cookie_file,
                   font=("Segoe UI", 8), bg="#383838", fg="#ffffff", relief="flat",
                   padx=8, pady=3).pack(anchor="e", padx=10, pady=(0, 6))
+        tk.Button(card_urls, text="Limpiar sesión de YouTube", command=self.clear_youtube_session,
+                  font=("Segoe UI", 8), bg="#383838", fg="#ffffff", relief="flat",
+                  padx=8, pady=3).pack(anchor="e", padx=10, pady=(0, 6))
 
         # 3. Settings Card (Folder & Format)
         card_settings = tk.Frame(self.main_container, bg="#262626", bd=1, relief="flat", highlightbackground="#333333", highlightthickness=1)
@@ -1573,6 +1601,24 @@ class MediaGrabberApp:
             except OSError:
                 pass
 
+    def clear_youtube_session(self):
+        if IS_DOWNLOADING:
+            messagebox.showwarning("Descarga activa", "Espera a que termine la descarga.")
+            return
+        if not messagebox.askyesno(
+            "Limpiar sesión de YouTube",
+            "Se borrará el perfil de Chrome exclusivo de AveDescargas y se desvinculará "
+            "cookies.txt. Cierra primero la ventana de Chrome de AveDescargas. "
+            "Tus archivos descargados y tu Chrome habitual se conservarán. ¿Continuar?"
+        ):
+            return
+        try:
+            self.settings = clear_youtube_session(self.settings)
+            self.log_to_terminal("🧹 Sesión de YouTube de AveDescargas limpiada.", "success")
+            messagebox.showinfo("Sesión limpia", "La sesión de AveDescargas se ha limpiado.")
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("No se pudo limpiar", "Cierra la ventana de Chrome de AveDescargas y vuelve a intentarlo.\n\n" + str(exc))
+
     def select_youtube_cookie_file(self):
         if not messagebox.askyesno(
             "Sesión de YouTube",
@@ -1850,6 +1896,30 @@ class MediaGrabberApp:
                             detected = msg.get('title') or ""
                             self._auto_title_value = detected or None
                             self.custom_name_var.set(detected)
+
+                elif m_type == 'youtube_session_file':
+                    try:
+                        if messagebox.askyesno(
+                            "Sesión de YouTube bloqueada",
+                            "Chrome no permite leer su base de sesión. ¿Quieres seleccionar un archivo "
+                            "cookies.txt de YouTube que ya hayas exportado? Contiene datos privados."
+                        ):
+                            path = filedialog.askopenfilename(
+                                title="Seleccionar cookies.txt de YouTube",
+                                filetypes=[("Archivos de texto", "*.txt"), ("Todos", "*.*")]
+                            )
+                            if path:
+                                with open(path, encoding="utf-8-sig") as handle:
+                                    header = handle.readline().strip()
+                                if header not in ("# Netscape HTTP Cookie File", "# HTTP Cookie File"):
+                                    raise ValueError("Selecciona un archivo de cookies en formato Netscape.")
+                                self.settings["youtube_cookie_file"] = path
+                                save_settings(SETTINGS_PATH, self.settings)
+                                msg["path"] = path
+                    except (OSError, ValueError, UnicodeError) as exc:
+                        messagebox.showerror("No se pudo usar el archivo", str(exc))
+                    finally:
+                        msg["ready"].set()
 
                 elif m_type == 'youtube_login_opened':
                     messagebox.showinfo(
