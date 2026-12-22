@@ -7,7 +7,7 @@ Uso: python media_grabber.py
 import os
 import sys
 
-APP_VERSION = "1.0.8"
+APP_VERSION = "1.0.10"
 import re
 import json
 import math
@@ -17,6 +17,7 @@ import ctypes
 import queue
 import shutil
 import time
+import webbrowser
 import tkinter as tk
 from urllib.parse import parse_qs, urlparse
 from tkinter import ttk, filedialog, messagebox, scrolledtext
@@ -222,6 +223,11 @@ def open_youtube_login_browser(url: str = "https://www.youtube.com/",
         ])
     except OSError:
         return None
+
+
+def open_youtube_in_browser(url="https://www.youtube.com/"):
+    """Abre YouTube en el navegador predeterminado del usuario."""
+    return webbrowser.open(url, new=2)
 
 
 def close_chrome_gracefully(timeout_seconds: int = 15) -> bool:
@@ -753,13 +759,10 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
             # Instagram solo entrega el audio de algunas publicaciones a sesiones
             # iniciadas: si falla sin sesión, se reintenta con cookies del navegador.
             attempts = [None]
-            if platform == 'youtube' and cookie_file and os.path.isfile(cookie_file):
-                attempts.append('cookiefile')
             if platform == 'instagram':
                 attempts += ['firefox', 'edge', 'chrome', 'brave', 'opera']
             try:
                 last_error = None
-                login_browser_opened = False
                 for browser in attempts:
                     if CANCEL_REQUESTED:
                         raise DownloadCancelledException("Cancelado por el usuario")
@@ -789,48 +792,9 @@ def run_downloads_thread(download_targets, output_dir, fmt, video_quality, inclu
                         # Conserva el error real (sin audio) y no el de cookies
                         if last_error is None:
                             last_error = attempt_error
-                        if platform == 'youtube' and is_cookie_access_error(attempt_error):
-                            ui_queue.put({'type': 'log', 'text': '⚠️ Chrome no permite leer la sesión. Selecciona un archivo de sesión para reintentar.', 'level': 'warning'})
-                            request = {'type': 'youtube_session_file', 'ready': threading.Event(), 'path': None}
-                            ui_queue.put(request)
-                            while not request['ready'].wait(0.25):
-                                if CANCEL_REQUESTED:
-                                    raise DownloadCancelledException("Cancelado por el usuario")
-                            if request.get('path'):
-                                cookie_file = request['path']
-                                attempts.append('cookiefile')
-                                continue
-                            last_error = attempt_error
-                            break
                         if platform == 'youtube' and is_youtube_auth_challenge(attempt_error):
-                            if browser is None and 'cookiefile' in attempts:
-                                continue
-                            if browser == 'cookiefile':
-                                ui_queue.put({'type': 'log', 'text': '⚠️ El archivo de sesión no resolvió la solicitud de YouTube. Revisa si sigue vigente.', 'level': 'warning'})
-                            if browser is None and youtube_profile_has_cookies():
-                                attempts.append('chrome')
-                                continue
-                            if not login_browser_opened:
-                                if CANCEL_REQUESTED:
-                                    raise DownloadCancelledException("Cancelado por el usuario")
-                                login_browser_opened = True
-                                ui_queue.put({'type': 'youtube_login_opened'})
-                                login_process = open_youtube_login_browser(url)
-                                if login_process is None:
-                                    ui_queue.put({'type': 'log', 'text': '❌ No se pudo abrir Chrome para iniciar sesión en YouTube.', 'level': 'error'})
-                                    break
-                                while login_process.poll() is None and not CANCEL_REQUESTED:
-                                    time.sleep(0.5)
-                                if CANCEL_REQUESTED:
-                                    if login_process.poll() is None:
-                                        try:
-                                            login_process.terminate()
-                                        except Exception:
-                                            pass
-                                    raise DownloadCancelledException("Cancelado por el usuario")
-                                if youtube_profile_has_cookies():
-                                    attempts.append('chrome_refreshed')
-                                    continue
+                            ui_queue.put({'type': 'youtube_open_browser', 'url': url})
+                            break
                         if platform != 'instagram':
                             break
                 if last_error:
@@ -1313,12 +1277,6 @@ class MediaGrabberApp:
                                    activebackground="#4a4a4a", activeforeground="#ffffff", relief="flat", bd=0, 
                                    padx=8, pady=3, command=self.clear_urls)
         btn_clear_urls.pack(anchor="e", padx=10, pady=(0, 6))
-        tk.Button(card_urls, text="Sesión de YouTube…", command=self.select_youtube_cookie_file,
-                  font=("Segoe UI", 8), bg="#383838", fg="#ffffff", relief="flat",
-                  padx=8, pady=3).pack(anchor="e", padx=10, pady=(0, 6))
-        tk.Button(card_urls, text="Limpiar sesión de YouTube", command=self.clear_youtube_session,
-                  font=("Segoe UI", 8), bg="#383838", fg="#ffffff", relief="flat",
-                  padx=8, pady=3).pack(anchor="e", padx=10, pady=(0, 6))
 
         # 3. Settings Card (Folder & Format)
         card_settings = tk.Frame(self.main_container, bg="#262626", bd=1, relief="flat", highlightbackground="#333333", highlightthickness=1)
@@ -1600,6 +1558,33 @@ class MediaGrabberApp:
                 save_settings(SETTINGS_PATH, self.settings)
             except OSError:
                 pass
+
+    def open_youtube_browser(self, url="https://www.youtube.com/"):
+        try:
+            if not open_youtube_in_browser(url):
+                raise OSError("No se pudo abrir el navegador predeterminado.")
+        except OSError as exc:
+            messagebox.showerror("Navegador", str(exc))
+
+    def handle_youtube_auth_error(self, url):
+        if not messagebox.askyesno(
+            "YouTube requiere iniciar sesión",
+            "YouTube ha solicitado verificar el acceso. ¿Quieres limpiar la sesión guardada "
+            "por AveDescargas antes de abrir YouTube? Tu navegador habitual y tus descargas se conservarán."
+        ):
+            return
+        try:
+            self.settings = clear_youtube_session(self.settings)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("No se pudo limpiar la sesión",
+                                 "Cierra el navegador dedicado de AveDescargas y vuelve a intentarlo.\n\n" + str(exc))
+            return
+        if messagebox.askyesno(
+            "Sesión de AveDescargas limpiada",
+            "¿Abrir YouTube en tu navegador para iniciar sesión o comprobar el acceso? "
+            "Después podrás volver a intentar la descarga."
+        ):
+            self.open_youtube_browser(url)
 
     def clear_youtube_session(self):
         if IS_DOWNLOADING:
@@ -1897,37 +1882,8 @@ class MediaGrabberApp:
                             self._auto_title_value = detected or None
                             self.custom_name_var.set(detected)
 
-                elif m_type == 'youtube_session_file':
-                    try:
-                        if messagebox.askyesno(
-                            "Sesión de YouTube bloqueada",
-                            "Chrome no permite leer su base de sesión. ¿Quieres seleccionar un archivo "
-                            "cookies.txt de YouTube que ya hayas exportado? Contiene datos privados."
-                        ):
-                            path = filedialog.askopenfilename(
-                                title="Seleccionar cookies.txt de YouTube",
-                                filetypes=[("Archivos de texto", "*.txt"), ("Todos", "*.*")]
-                            )
-                            if path:
-                                with open(path, encoding="utf-8-sig") as handle:
-                                    header = handle.readline().strip()
-                                if header not in ("# Netscape HTTP Cookie File", "# HTTP Cookie File"):
-                                    raise ValueError("Selecciona un archivo de cookies en formato Netscape.")
-                                self.settings["youtube_cookie_file"] = path
-                                save_settings(SETTINGS_PATH, self.settings)
-                                msg["path"] = path
-                    except (OSError, ValueError, UnicodeError) as exc:
-                        messagebox.showerror("No se pudo usar el archivo", str(exc))
-                    finally:
-                        msg["ready"].set()
-
-                elif m_type == 'youtube_login_opened':
-                    messagebox.showinfo(
-                        "Inicia sesión en YouTube",
-                        "AveDescargas ha abierto una ventana especial de Chrome.\n\n"
-                        "Inicia sesión en YouTube y después cierra completamente esa ventana. "
-                        "La descarga continuará automáticamente.",
-                    )
+                elif m_type == 'youtube_open_browser':
+                    self.handle_youtube_auth_error(msg.get("url") or "https://www.youtube.com/")
 
                 elif m_type == 'active_url':
                     idx = (msg.get('index') or 0) + 1
