@@ -7,7 +7,7 @@ Uso: python media_grabber.py
 import os
 import sys
 
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.0.6"
 import re
 import json
 import math
